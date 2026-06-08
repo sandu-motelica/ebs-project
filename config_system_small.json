@@ -1,0 +1,103 @@
+{
+  "output_dir": "results_small",
+  "subscription_file": "data-generator/subscriptions_eq_25.txt",
+  "publication_file": "data-generator/publications.txt",
+  "distribution_wait_seconds": 1,
+  "subscription_distribution_timeout_seconds": 30,
+  "subscription_distribution_poll_seconds": 0.1,
+  "post_publish_wait_seconds": 1,
+  "publisher_shutdown_grace_seconds": 2,
+  "results_json": "small_results.json",
+  "results_csv": "small_results.csv",
+  "brokers": [
+    {
+      "broker_id": "broker_1",
+      "host": "127.0.0.1",
+      "port": 6101,
+      "max_concurrent_sends": 16,
+      "neighbors": ["broker_2"],
+      "all_brokers": [
+        { "broker_id": "broker_1", "host": "127.0.0.1", "port": 6101 },
+        { "broker_id": "broker_2", "host": "127.0.0.1", "port": 6102 },
+        { "broker_id": "broker_3", "host": "127.0.0.1", "port": 6103 }
+      ]
+    },
+    {
+      "broker_id": "broker_2",
+      "host": "127.0.0.1",
+      "port": 6102,
+      "max_concurrent_sends": 16,
+      "neighbors": ["broker_1", "broker_3"],
+      "all_brokers": [
+        { "broker_id": "broker_1", "host": "127.0.0.1", "port": 6101 },
+        { "broker_id": "broker_2", "host": "127.0.0.1", "port": 6102 },
+        { "broker_id": "broker_3", "host": "127.0.0.1", "port": 6103 }
+      ]
+    },
+    {
+      "broker_id": "broker_3",
+      "host": "127.0.0.1",
+      "port": 6103,
+      "max_concurrent_sends": 16,
+      "neighbors": ["broker_2"],
+      "all_brokers": [
+        { "broker_id": "broker_1", "host": "127.0.0.1", "port": 6101 },
+        { "broker_id": "broker_2", "host": "127.0.0.1", "port": 6102 },
+        { "broker_id": "broker_3", "host": "127.0.0.1", "port": 6103 }
+      ]
+    }
+  ],
+  "subscribers": [
+    {
+      "subscriber_id": "sub_1",
+      "host": "127.0.0.1",
+      "port": 7101,
+      "subscription_file": "data-generator/subscriptions_eq_25.txt",
+      "subscription_count": 3,
+      "subscription_offset": 0,
+      "random_seed": 101
+    },
+    {
+      "subscriber_id": "sub_2",
+      "host": "127.0.0.1",
+      "port": 7102,
+      "subscription_file": "data-generator/subscriptions_eq_25.txt",
+      "subscription_count": 3,
+      "subscription_offset": 3,
+      "random_seed": 102
+    },
+    {
+      "subscriber_id": "sub_3",
+      "host": "127.0.0.1",
+      "port": 7103,
+      "subscription_file": "data-generator/subscriptions_eq_25.txt",
+      "subscription_count": 3,
+      "subscription_offset": 6,
+      "random_seed": 103
+    }
+  ],
+  "publishers": [
+    {
+      "publisher_id": "pub_1",
+      "publication_file": "data-generator/publications.txt",
+      "publication_count": 10,
+      "publication_offset": 0,
+      "duration_seconds": 2,
+      "publish_interval_seconds": 0.2,
+      "repeat_publications": false,
+      "send_timeout_seconds": 0.5,
+      "random_seed": 201
+    },
+    {
+      "publisher_id": "pub_2",
+      "publication_file": "data-generator/publications.txt",
+      "publication_count": 10,
+      "publication_offset": 10,
+      "duration_seconds": 2,
+      "publish_interval_seconds": 0.2,
+      "repeat_publications": false,
+      "send_timeout_seconds": 0.5,
+      "random_seed": 202
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "subscriber_id": "sub_1",
+  "host": "127.0.0.1",
+  "port": 7001,
+  "subscription_file": "data-generator/subscriptions_eq_25.txt",
+  "subscription_count": 1000,
+  "subscription_offset": 0,
+  "random_seed": 42,
+  "brokers": [
+    { "broker_id": "broker_1", "host": "127.0.0.1", "port": 6001 },
+    { "broker_id": "broker_2", "host": "127.0.0.1", "port": 6002 },
+    { "broker_id": "broker_3", "host": "127.0.0.1", "port": 6003 }
+  ]
+}

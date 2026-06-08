@@ -1,9 +1,10 @@
 import random
-from utils import get_exact_distribution_list
+from utils import get_exact_boolean_list
 
-def worker_generate_publications(worker_id, count, config_structure):
+
+def worker_generate_publications(worker_id, count, config_structure, temp_prefix="pub"):
     """generates a chunk of publications and saves them to a temp file"""
-    filename = f"temp_pub_{worker_id}.txt"
+    filename = f"temp_{temp_prefix}_{worker_id}.txt"
     
     companies = config_structure["companies"]
     dates = config_structure["dates"]
@@ -24,25 +25,33 @@ def worker_generate_publications(worker_id, count, config_structure):
             
     return filename
 
-def worker_generate_subscriptions(worker_id, count, config_structure, field_weights, equality_weights):
+
+def worker_generate_subscriptions(
+    worker_id,
+    count,
+    config_structure,
+    presence_counts,
+    equality_counts,
+    temp_prefix="sub",
+):
     """generates a chunk of subscriptions with exact distributions"""
-    filename = f"temp_sub_{worker_id}.txt"
+    filename = f"temp_{temp_prefix}_{worker_id}.txt"
     other_operators = config_structure["other_operators"]
     
     # precalculate exact presence distribution for each field
     presence_lists = {}
-    for field, freq in field_weights.items():
-        presence_lists[field] = get_exact_distribution_list(count, freq)
+    for field, present_count in presence_counts.items():
+        presence_lists[field] = get_exact_boolean_list(count, present_count)
         
     # equality distribution
     equality_lists = {}
-    for field, eq_freq in equality_weights.items():
-        present_count = presence_lists[field].count(True)
-        equality_lists[field] = get_exact_distribution_list(present_count, eq_freq)
+    for field, equal_count in equality_counts.items():
+        present_count = presence_counts[field]
+        equality_lists[field] = get_exact_boolean_list(present_count, equal_count)
 
     subs_in_memory = [[] for _ in range(count)]
 
-    for field in field_weights.keys():
+    for field in presence_counts.keys():
         for i in range(count):
             is_present = presence_lists[field].pop() 
             

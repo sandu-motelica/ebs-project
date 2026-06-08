@@ -1,8 +1,25 @@
 {
   "execution": {
-    "publications_count": 100,
-    "subscriptions_count": 100,
-    "parallelism_factor": 4
+    "publications_count": 1000,
+    "subscriptions_count": 10000,
+    "parallelism_factor": 4,
+    "publications_output": "publications.txt",
+    "subscription_scenarios": [
+      {
+        "name": "eq_100",
+        "output": "subscriptions_eq_100.txt",
+        "equality_overrides": {
+          "company": 1.0
+        }
+      },
+      {
+        "name": "eq_25",
+        "output": "subscriptions_eq_25.txt",
+        "equality_overrides": {
+          "company": 0.25
+        }
+      }
+    ]
   },
   "structure": {
     "companies": [

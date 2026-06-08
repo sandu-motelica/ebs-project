@@ -1,0 +1,41 @@
+{
+  "execution": {
+    "publications_count": 100,
+    "subscriptions_count": 100,
+    "parallelism_factor": 4
+  },
+  "structure": {
+    "companies": [
+      "Google",
+      "Apple",
+      "Microsoft",
+      "Amazon",
+      "Meta",
+      "Tesla",
+      "Netflix"
+    ],
+    "dates": [
+      "1.01.2026",
+      "8.03.2026",
+      "25.06.2026",
+      "14.09.2026",
+      "20.11.2026"
+    ],
+    "value_range": [10.0, 200.0],
+    "drop_range": [0.0, 30.0],
+    "variation_range": [0.1, 0.9],
+    "other_operators": ["<", ">", "<=", ">="]
+  },
+  "weights": {
+    "fields": {
+      "company": 0.9,
+      "value": 0.5,
+      "drop": 0.3,
+      "variation": 0.4,
+      "date": 0.2
+    },
+    "equality": {
+      "company": 0.7
+    }
+  }
+}

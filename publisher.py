@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 
 from common.parser import parse_publication
-from common.protocol import build_publication_message, close_writer, send_message
+from common.protocol import build_publication_message, close_writer, send_message_protobuf
 
 
 @dataclass(frozen=True)
@@ -135,7 +135,7 @@ class Publisher:
                 )
                 try:
                     await asyncio.wait_for(
-                        send_message(writer, message),
+                        send_message_protobuf(writer, message),
                         timeout=self.send_timeout_seconds,
                     )
                 except (ConnectionError, OSError) as exc:

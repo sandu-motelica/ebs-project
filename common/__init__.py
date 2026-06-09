@@ -10,8 +10,11 @@ from .protocol import (
     build_register_subscriber,
     build_subscription_message,
     decode_message,
+    decode_publication_protobuf,
     encode_message,
+    encode_publication_protobuf,
     read_message,
     send_message,
+    send_message_protobuf,
     validate_message,
 )

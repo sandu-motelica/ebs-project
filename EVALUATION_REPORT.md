@@ -83,3 +83,22 @@ De exemplu, o subscriptie `(company, >=, "Meta")` va potrivi publicatiile cu com
 4. **Trade-off selectivitate vs. volum**: Subscriptiile cu operatori de egalitate sunt mai selective (filtreaza mai precis), ceea ce reduce traficul in retea si imbunatateste performanta. Subscriptiile cu operatori de inegalitate sunt mai permisive, generand mai mult trafic dar oferind o acoperire mai larga a datelor.
 
 5. **Scalabilitate**: Sistemul a procesat cu succes 10,000 de subscriptii si a livrat pana la ~3.7 milioane de notificari in 3 minute, demonstrand capacitatea de a gestiona volume semnificative de date in timp real.
+
+## 5. Impactul serializarii Protocol Buffers
+
+Publicatiile sunt transmise de la publisheri catre brokeri folosind serializare binara Protocol Buffers, in timp ce restul mesajelor (subscriptii, notificari, inregistrari) raman in format JSON.
+
+### Comparatie JSON vs Protobuf (per mesaj publicatie)
+
+| Metrica              | JSON       | Protobuf   | Diferenta            |
+|----------------------|------------|------------|----------------------|
+| Dimensiune mesaj     | 237 bytes  | 150 bytes  | **-37% mai compact** |
+| Viteza encode        | 469K msg/s | 304K msg/s | JSON 1.5x mai rapid  |
+| Viteza decode        | 660K msg/s | 418K msg/s | JSON 1.6x mai rapid  |
+
+### Interpretare
+
+- **Avantajul principal este pe retea**: mesajele Protobuf sunt cu ~37% mai mici, reducand consumul de bandwidth. Pe o retea distribuita reala (nu localhost), aceasta reducere devine semnificativa la volume mari de publicatii.
+- **In Python, JSON este mai rapid la serializare/deserializare** deoarece modulul `json` este implementat in C si foarte optimizat, in timp ce libraria `protobuf` in Python are overhead suplimentar. In limbaje precum C++, Java sau Go, Protobuf ar fi semnificativ mai rapid decat JSON.
+- **La volumul curent** (~10 mesaje/secunda per publisher), diferenta de performanta CPU nu este observabila in latenta end-to-end, ambele formate fiind mult mai rapide decat rata de publicare.
+- **Protobuf ofera tipizare stricta** prin schema `.proto`, ceea ce previne erori de serializare si asigura compatibilitate intre versiuni diferite ale publisherilor si brokerilor.

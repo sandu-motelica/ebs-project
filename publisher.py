@@ -42,6 +42,7 @@ class Publisher:
         self.connected_broker = None
         self.publications = []
         self.sent_count = 0
+        self.encryptor = None
 
         self._random = random.Random(random_seed)
 
@@ -91,7 +92,10 @@ class Publisher:
             selected_lines = selected_lines[: self.publication_count]
 
         for line in selected_lines:
-            self.publications.append(parse_publication(line))
+            pub = parse_publication(line)
+            if self.encryptor:
+                pub = self.encryptor.encrypt_publication(pub)
+            self.publications.append(pub)
 
         print(
             f"[{self.publisher_id}] loaded {len(self.publications)} publications "

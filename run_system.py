@@ -9,6 +9,7 @@ from datetime import timezone
 from pathlib import Path
 
 from broker import Broker
+from common.encryption import FieldEncryptor
 from publisher import Publisher
 from subscriber import Subscriber
 
@@ -303,6 +304,16 @@ class SystemRunner:
         self.build_brokers()
         self.build_subscribers()
         self.build_publishers()
+
+        encryption_config = self.config.get("encryption", {})
+        if encryption_config.get("enabled"):
+            encryptor = FieldEncryptor(encryption_config["key"])
+            for publisher in self.publishers:
+                publisher.encryptor = encryptor
+            for subscriber in self.subscribers:
+                subscriber.encryptor = encryptor
+            print(f"Encryption enabled (OPE) — brokers will match on ciphertext")
+
         self.setup_started_at = time.time()
 
         try:

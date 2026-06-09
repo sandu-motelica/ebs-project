@@ -1,0 +1,847 @@
+{
+  "generated_at": "2026-06-09T20:02:09.252319+00:00",
+  "subscription_file": "data-generator/subscriptions_eq_100.txt",
+  "publication_file": "data-generator/publications.txt",
+  "setup_started_at": 1781035325.1142101,
+  "feed_started_at": 1781035326.222697,
+  "feed_ended_at": 1781035328.251086,
+  "experiment_ended_at": 1781035329.252274,
+  "feed_window_seconds": 2.0283889770507812,
+  "distribution_wait_seconds": 1,
+  "subscriptions_registered_total": 9,
+  "subscriber_subscription_counts": {
+    "sub_1": 3,
+    "sub_2": 3,
+    "sub_3": 3
+  },
+  "subscriber_connected_brokers": {
+    "sub_1": "broker_3",
+    "sub_2": "broker_1",
+    "sub_3": "broker_3"
+  },
+  "received_notifications_total": 9,
+  "received_notifications_outside_feed_window": 0,
+  "distinct_publications_delivered": 9,
+  "average_latency_ms": 1.5037589603000219,
+  "publishers": {
+    "pub_1": {
+      "connected_broker": "broker_1",
+      "sent_count": 10,
+      "duration_seconds": 2
+    },
+    "pub_2": {
+      "connected_broker": "broker_2",
+      "sent_count": 10,
+      "duration_seconds": 2
+    }
+  },
+  "brokers": {
+    "broker_1": {
+      "local_subscription_count": 1,
+      "known_subscribers_count": 2,
+      "processed_publication_count": 20,
+      "subscription_routing_events": [
+        {
+          "subscription_id": "sub_2_1",
+          "subscriber_id": "sub_2",
+          "received_by": "broker_1",
+          "entry_broker_id": "broker_1",
+          "target_broker_id": "broker_3",
+          "action": "routed"
+        },
+        {
+          "subscription_id": "sub_2_2",
+          "subscriber_id": "sub_2",
+          "received_by": "broker_1",
+          "entry_broker_id": "broker_1",
+          "target_broker_id": "broker_2",
+          "action": "routed"
+        },
+        {
+          "subscription_id": "sub_2_3",
+          "subscriber_id": "sub_2",
+          "received_by": "broker_1",
+          "entry_broker_id": "broker_1",
+          "target_broker_id": "broker_2",
+          "action": "routed"
+        },
+        {
+          "subscription_id": "sub_3_3",
+          "subscriber_id": "sub_3",
+          "received_by": "broker_1",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_1",
+          "action": "stored"
+        }
+      ],
+      "publication_routing_events": [
+        {
+          "publication_id": "pub_1_1",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_1",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_2",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_2",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_3",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_3",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_4",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_4",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_5",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_5",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_6",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_6",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_7",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_7",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_8",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_8",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_9",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_9",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_1_10",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_10",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_2",
+            "broker_1"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        }
+      ]
+    },
+    "broker_2": {
+      "local_subscription_count": 4,
+      "known_subscribers_count": 2,
+      "processed_publication_count": 20,
+      "subscription_routing_events": [
+        {
+          "subscription_id": "sub_1_1",
+          "subscriber_id": "sub_1",
+          "received_by": "broker_2",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_2",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_1_3",
+          "subscriber_id": "sub_1",
+          "received_by": "broker_2",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_2",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_2_2",
+          "subscriber_id": "sub_2",
+          "received_by": "broker_2",
+          "entry_broker_id": "broker_1",
+          "target_broker_id": "broker_2",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_2_3",
+          "subscriber_id": "sub_2",
+          "received_by": "broker_2",
+          "entry_broker_id": "broker_1",
+          "target_broker_id": "broker_2",
+          "action": "stored"
+        }
+      ],
+      "publication_routing_events": [
+        {
+          "publication_id": "pub_2_1",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_1",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_2",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_2",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_2_3",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_3",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_4",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_1_4",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_2_5",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_5",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_6",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_6",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_2_7",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_7",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_8",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_8",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_2_9",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_9",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_10",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_1",
+            "broker_3"
+          ],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_10",
+          "broker_id": "broker_2",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2"
+          ],
+          "forwarded_to": [
+            "broker_3"
+          ],
+          "local_matches": 0
+        }
+      ]
+    },
+    "broker_3": {
+      "local_subscription_count": 4,
+      "known_subscribers_count": 3,
+      "processed_publication_count": 20,
+      "subscription_routing_events": [
+        {
+          "subscription_id": "sub_1_1",
+          "subscriber_id": "sub_1",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_2",
+          "action": "routed"
+        },
+        {
+          "subscription_id": "sub_1_2",
+          "subscriber_id": "sub_1",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_3",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_1_3",
+          "subscriber_id": "sub_1",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_2",
+          "action": "routed"
+        },
+        {
+          "subscription_id": "sub_2_1",
+          "subscriber_id": "sub_2",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_1",
+          "target_broker_id": "broker_3",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_3_1",
+          "subscriber_id": "sub_3",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_3",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_3_2",
+          "subscriber_id": "sub_3",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_3",
+          "action": "stored"
+        },
+        {
+          "subscription_id": "sub_3_3",
+          "subscriber_id": "sub_3",
+          "received_by": "broker_3",
+          "entry_broker_id": "broker_3",
+          "target_broker_id": "broker_1",
+          "action": "routed"
+        }
+      ],
+      "publication_routing_events": [
+        {
+          "publication_id": "pub_2_1",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_1",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_2",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_2",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_3",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_3",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_2_4",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_4",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_5",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_5",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_2_6",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_6",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_7",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 1
+        },
+        {
+          "publication_id": "pub_1_7",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_8",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_8",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_9",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_9",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_2_10",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_10",
+          "broker_id": "broker_3",
+          "visited_brokers": [
+            "broker_1",
+            "broker_2",
+            "broker_3"
+          ],
+          "forwarded_to": [],
+          "local_matches": 0
+        }
+      ]
+    }
+  }
+}

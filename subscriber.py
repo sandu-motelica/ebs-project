@@ -45,6 +45,7 @@ class Subscriber:
         self.connected_broker = None
         self.subscriptions = []
         self.received_notifications = []
+        self.encryptor = None
 
         self._random = random.Random(random_seed)
         self.server = None
@@ -118,10 +119,13 @@ class Subscriber:
 
         for index, line in enumerate(selected_lines, start=1):
             subscription_id = f"{self.subscriber_id}_{index}"
+            conditions = parse_subscription(line)
+            if self.encryptor:
+                conditions = self.encryptor.encrypt_subscription(conditions)
             self.subscriptions.append(
                 {
                     "subscription_id": subscription_id,
-                    "conditions": parse_subscription(line),
+                    "conditions": conditions,
                 }
             )
 
@@ -188,13 +192,16 @@ class Subscriber:
 
         received_at = time.time()
         latency = received_at - message["created_at"]
+        publication = message["publication"]
+        if self.encryptor:
+            publication = self.encryptor.decrypt_publication(publication)
         notification_record = {
             "publication_id": message["publication_id"],
             "subscription_id": message["subscription_id"],
             "created_at": message["created_at"],
             "received_at": received_at,
             "latency": latency,
-            "publication": message["publication"],
+            "publication": publication,
         }
         self.received_notifications.append(notification_record)
 

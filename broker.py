@@ -6,13 +6,17 @@ from dataclasses import dataclass
 
 from common.matcher import match_subscription
 from common.protocol import (
+    BROKER_FAILED,
     NOTIFICATION,
     PUBLICATION,
     REGISTER_SUBSCRIBER,
+    REPLICA_SUBSCRIPTION,
     SUBSCRIPTION,
+    build_broker_failed_message,
     build_notification_message,
     build_publication_message,
     build_register_subscriber,
+    build_replica_subscription_message,
     build_subscription_message,
     close_writer,
     read_message,
@@ -58,7 +62,11 @@ class Broker:
         self.connection_pool = {}
         self.connection_pool_lock = asyncio.Lock()
 
+        self.replica_subscriptions = {}
+        self.failed_brokers = set()
+
         self.server = None
+        self._client_tasks = set()
 
     @classmethod
     def from_config(cls, config):
@@ -115,6 +123,12 @@ class Broker:
             await self.server.serve_forever()
 
     async def stop(self):
+        for task in list(self._client_tasks):
+            task.cancel()
+        if self._client_tasks:
+            await asyncio.gather(*self._client_tasks, return_exceptions=True)
+        self._client_tasks.clear()
+
         await self.close_all_outbound_connections()
 
         if self.server is None:
@@ -125,6 +139,8 @@ class Broker:
         self.server = None
 
     async def handle_client(self, reader, writer):
+        current_task = asyncio.current_task()
+        self._client_tasks.add(current_task)
         peer_name = writer.get_extra_info("peername")
 
         try:
@@ -133,10 +149,13 @@ class Broker:
                 if message is None:
                     break
                 await self.handle_message(message)
+        except asyncio.CancelledError:
+            pass
         except Exception as exc:
             print(f"[{self.broker_id}] error while handling {peer_name}: {exc}")
         finally:
             await close_writer(writer)
+            self._client_tasks.discard(current_task)
 
     async def handle_message(self, message):
         message_type = message["type"]
@@ -151,6 +170,14 @@ class Broker:
 
         if message_type == PUBLICATION:
             await self.handle_publication(message)
+            return
+
+        if message_type == REPLICA_SUBSCRIPTION:
+            self.handle_replica_subscription(message)
+            return
+
+        if message_type == BROKER_FAILED:
+            await self.handle_broker_failed(message)
             return
 
         if message_type == NOTIFICATION:
@@ -193,6 +220,7 @@ class Broker:
                 target_broker_id=target_broker_id,
                 action="stored",
             )
+            asyncio.create_task(self.send_subscription_replica(message))
             return
 
         await self.forward_subscriber_registration(subscriber_id, target_broker_id)
@@ -296,6 +324,112 @@ class Broker:
             f"Subscription {subscription_id} received by {entry_broker_id}, "
             f"routed to {target_broker_id} by {self.broker_id}"
         )
+
+    def choose_replica_broker(self):
+        my_index = next(
+            i for i, b in enumerate(self.all_brokers)
+            if b.broker_id == self.broker_id
+        )
+        replica_index = (my_index + 1) % len(self.all_brokers)
+        candidate = self.all_brokers[replica_index]
+        if candidate.broker_id == self.broker_id:
+            return None
+        return candidate.broker_id
+
+    async def send_subscription_replica(self, message):
+        replica_broker_id = self.choose_replica_broker()
+        if replica_broker_id is None or replica_broker_id in self.failed_brokers:
+            return
+
+        subscriber_info = self.known_subscribers.get(message["subscriber_id"])
+        if subscriber_info is None:
+            return
+
+        replica_msg = build_replica_subscription_message(
+            subscriber_id=message["subscriber_id"],
+            subscription_id=message["subscription_id"],
+            subscription=[tuple(c) for c in message["subscription"]],
+            source_broker_id=self.broker_id,
+            subscriber_host=subscriber_info["host"],
+            subscriber_port=subscriber_info["port"],
+        )
+        try:
+            await self.send_to_broker(replica_broker_id, replica_msg)
+        except (ConnectionError, OSError) as exc:
+            print(
+                f"[{self.broker_id}] failed to replicate {message['subscription_id']}"
+                f" to {replica_broker_id}: {exc}"
+            )
+
+    def handle_replica_subscription(self, message):
+        subscription_id = message["subscription_id"]
+        self.replica_subscriptions[subscription_id] = {
+            "subscriber_id": message["subscriber_id"],
+            "conditions": [tuple(c) for c in message["subscription"]],
+            "source_broker_id": message["source_broker_id"],
+            "subscriber_host": message["subscriber_host"],
+            "subscriber_port": message["subscriber_port"],
+        }
+
+    async def handle_broker_failed(self, message):
+        failed_id = message["failed_broker_id"]
+        if failed_id in self.failed_brokers:
+            return
+        print(
+            f"[{self.broker_id}] notified that broker {failed_id} has failed"
+            f" (detected by {message['detected_by']})"
+        )
+        self.failed_brokers.add(failed_id)
+        self.activate_replicas_for_broker(failed_id)
+
+    def activate_replicas_for_broker(self, failed_broker_id):
+        to_activate = [
+            (sid, data)
+            for sid, data in self.replica_subscriptions.items()
+            if data["source_broker_id"] == failed_broker_id
+        ]
+        for subscription_id, data in to_activate:
+            self.local_subscriptions[subscription_id] = {
+                "subscriber_id": data["subscriber_id"],
+                "conditions": data["conditions"],
+                "entry_broker_id": failed_broker_id,
+                "target_broker_id": self.broker_id,
+                "route_path": [failed_broker_id, self.broker_id],
+            }
+            if data["subscriber_id"] not in self.known_subscribers:
+                self.known_subscribers[data["subscriber_id"]] = {
+                    "host": data["subscriber_host"],
+                    "port": data["subscriber_port"],
+                }
+            del self.replica_subscriptions[subscription_id]
+
+        if to_activate:
+            print(
+                f"[{self.broker_id}] activated {len(to_activate)} replica subscriptions"
+                f" from failed broker {failed_broker_id}"
+            )
+
+    async def on_broker_failure_detected(self, failed_broker_id):
+        if failed_broker_id in self.failed_brokers:
+            return
+        print(
+            f"[{self.broker_id}] detected that broker {failed_broker_id} has failed"
+        )
+        self.failed_brokers.add(failed_broker_id)
+        self.activate_replicas_for_broker(failed_broker_id)
+        await self.broadcast_broker_failure(failed_broker_id)
+
+    async def broadcast_broker_failure(self, failed_broker_id):
+        msg = build_broker_failed_message(failed_broker_id, self.broker_id)
+        for broker in self.all_brokers:
+            if broker.broker_id == self.broker_id:
+                continue
+            if broker.broker_id in self.failed_brokers:
+                continue
+            try:
+                await self.send_to_address(broker.host, broker.port, msg)
+            except (ConnectionError, OSError):
+                pass
 
     async def handle_publication(self, message):
         publication_id = message["publication_id"]
@@ -434,9 +568,13 @@ class Broker:
     ):
         forward_tasks = []
         forwarded_to = []
+        has_failed_neighbor = False
 
         for neighbor in self.neighbors:
             if neighbor.broker_id in visited_brokers:
+                continue
+            if neighbor.broker_id in self.failed_brokers:
+                has_failed_neighbor = True
                 continue
 
             forwarded_message = build_publication_message(
@@ -455,6 +593,32 @@ class Broker:
             )
             forwarded_to.append(neighbor.broker_id)
 
+        if has_failed_neighbor:
+            for broker in self.all_brokers:
+                if broker.broker_id == self.broker_id:
+                    continue
+                if broker.broker_id in visited_brokers:
+                    continue
+                if broker.broker_id in self.failed_brokers:
+                    continue
+                if broker.broker_id in forwarded_to:
+                    continue
+                forwarded_message = build_publication_message(
+                    publication_id,
+                    created_at,
+                    publication,
+                    visited_brokers,
+                    publisher_id=publisher_id,
+                )
+                forward_tasks.append(
+                    self.forward_to_neighbor(broker, forwarded_message, publication_id)
+                )
+                print(
+                    f"[{self.broker_id}] alternative-routing {publication_id}"
+                    f" directly to {broker.broker_id} (bypassing failed broker)"
+                )
+                forwarded_to.append(broker.broker_id)
+
         self.publication_routing_log.append(
             {
                 "publication_id": publication_id,
@@ -472,7 +636,38 @@ class Broker:
             )
 
         if forward_tasks:
+            failed_before = set(self.failed_brokers)
             await asyncio.gather(*forward_tasks)
+
+            newly_failed = self.failed_brokers - failed_before
+            if newly_failed:
+                retry_tasks = []
+                for broker in self.all_brokers:
+                    if broker.broker_id == self.broker_id:
+                        continue
+                    if broker.broker_id in visited_brokers:
+                        continue
+                    if broker.broker_id in self.failed_brokers:
+                        continue
+                    if broker.broker_id in forwarded_to:
+                        continue
+                    retry_msg = build_publication_message(
+                        publication_id,
+                        created_at,
+                        publication,
+                        visited_brokers,
+                        publisher_id=publisher_id,
+                    )
+                    retry_tasks.append(
+                        self.forward_to_neighbor(broker, retry_msg, publication_id)
+                    )
+                    print(
+                        f"[{self.broker_id}] retry-routing {publication_id}"
+                        f" to {broker.broker_id} after detecting failure"
+                    )
+                    forwarded_to.append(broker.broker_id)
+                if retry_tasks:
+                    await asyncio.gather(*retry_tasks)
 
     async def forward_to_neighbor(self, neighbor, message, publication_id):
         try:
@@ -486,6 +681,7 @@ class Broker:
                 f"[{self.broker_id}] failed to forward {publication_id} "
                 f"to {neighbor.broker_id}: {exc}"
             )
+            await self.on_broker_failure_detected(neighbor.broker_id)
 
     async def send_to_broker(self, broker_id, message):
         if broker_id not in self.brokers_by_id:

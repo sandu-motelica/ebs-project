@@ -9,6 +9,8 @@ REGISTER_SUBSCRIBER = "REGISTER_SUBSCRIBER"
 SUBSCRIPTION = "SUBSCRIPTION"
 PUBLICATION = "PUBLICATION"
 NOTIFICATION = "NOTIFICATION"
+REPLICA_SUBSCRIPTION = "REPLICA_SUBSCRIPTION"
+BROKER_FAILED = "BROKER_FAILED"
 
 PROTOBUF_MAGIC = b"\x00"
 
@@ -17,6 +19,8 @@ MESSAGE_TYPES = {
     SUBSCRIPTION,
     PUBLICATION,
     NOTIFICATION,
+    REPLICA_SUBSCRIPTION,
+    BROKER_FAILED,
 }
 
 REQUIRED_FIELDS = {
@@ -24,6 +28,11 @@ REQUIRED_FIELDS = {
     SUBSCRIPTION: {"type", "subscriber_id", "subscription_id", "subscription"},
     PUBLICATION: {"type", "publication_id", "created_at", "publication", "visited_brokers"},
     NOTIFICATION: {"type", "publication_id", "subscription_id", "created_at", "publication"},
+    REPLICA_SUBSCRIPTION: {
+        "type", "subscriber_id", "subscription_id", "subscription",
+        "source_broker_id", "subscriber_host", "subscriber_port",
+    },
+    BROKER_FAILED: {"type", "failed_broker_id", "detected_by"},
 }
 
 
@@ -93,6 +102,33 @@ def build_notification_message(
     }
 
 
+def build_replica_subscription_message(
+    subscriber_id,
+    subscription_id,
+    subscription,
+    source_broker_id,
+    subscriber_host,
+    subscriber_port,
+):
+    return {
+        "type": REPLICA_SUBSCRIPTION,
+        "subscriber_id": subscriber_id,
+        "subscription_id": subscription_id,
+        "subscription": [list(condition) for condition in subscription],
+        "source_broker_id": source_broker_id,
+        "subscriber_host": subscriber_host,
+        "subscriber_port": subscriber_port,
+    }
+
+
+def build_broker_failed_message(failed_broker_id, detected_by):
+    return {
+        "type": BROKER_FAILED,
+        "failed_broker_id": failed_broker_id,
+        "detected_by": detected_by,
+    }
+
+
 def validate_message(message):
     if not isinstance(message, dict):
         raise ValueError("Protocol message must be a dictionary")
@@ -132,6 +168,16 @@ def validate_message(message):
     if message_type == NOTIFICATION:
         if not isinstance(message["publication"], dict):
             raise ValueError("NOTIFICATION.publication must be a dictionary")
+
+    if message_type == REPLICA_SUBSCRIPTION:
+        if not isinstance(message["subscription"], list):
+            raise ValueError("REPLICA_SUBSCRIPTION.subscription must be a list")
+        if not isinstance(message["subscriber_port"], int):
+            raise ValueError("REPLICA_SUBSCRIPTION.subscriber_port must be an integer")
+
+    if message_type == BROKER_FAILED:
+        if not isinstance(message["failed_broker_id"], str):
+            raise ValueError("BROKER_FAILED.failed_broker_id must be a string")
 
     return message
 

@@ -112,6 +112,28 @@ class SystemRunner:
 
             await asyncio.sleep(poll_interval_seconds)
 
+    def schedule_broker_failures(self):
+        failures = self.config.get("broker_failures", [])
+        tasks = []
+        for failure in failures:
+            broker_id = failure["broker_id"]
+            delay = failure["fail_after_seconds"]
+            task = asyncio.create_task(self.fail_broker_after(broker_id, delay))
+            tasks.append(task)
+        return tasks
+
+    async def fail_broker_after(self, broker_id, delay):
+        await asyncio.sleep(delay)
+        broker = next(
+            (b for b in self.brokers if b.broker_id == broker_id), None
+        )
+        if broker is None:
+            return
+        print(f"\n{'=' * 60}")
+        print(f"  SIMULATING FAILURE: stopping {broker_id}")
+        print(f"{'=' * 60}\n")
+        await broker.stop()
+
     async def run_publishers(self):
         publisher_tasks = [
             asyncio.create_task(publisher.publish_stream()) for publisher in self.publishers
@@ -302,8 +324,11 @@ class SystemRunner:
 
             print("Starting publishers...")
             self.feed_started_at = time.time()
+            failure_tasks = self.schedule_broker_failures()
             await self.run_publishers()
             self.feed_ended_at = time.time()
+            for task in failure_tasks:
+                task.cancel()
 
             post_publish_wait_seconds = self.config.get("post_publish_wait_seconds", 0)
             if post_publish_wait_seconds > 0:

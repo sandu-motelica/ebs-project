@@ -99,6 +99,12 @@ class Publisher:
         )
         return self.publications
 
+    def choose_alternative_broker(self, exclude_broker_id):
+        alternatives = [b for b in self.brokers if b.broker_id != exclude_broker_id]
+        if not alternatives:
+            return None
+        return self._random.choice(alternatives)
+
     async def publish_stream(self):
         if not self.publications:
             self.load_publications()
@@ -111,9 +117,11 @@ class Publisher:
         deadline = start_monotonic + self.duration_seconds
         start_time = time.time()
         publication_index = 0
+        writer = None
 
-        reader, writer = await asyncio.open_connection(broker.host, broker.port)
         try:
+            reader, writer = await asyncio.open_connection(broker.host, broker.port)
+
             while loop.time() < deadline:
                 if not self.repeat_publications and publication_index >= len(self.publications):
                     print(
@@ -141,9 +149,32 @@ class Publisher:
                 except (ConnectionError, OSError) as exc:
                     print(
                         f"[{self.publisher_id}] connection to {broker.broker_id} "
-                        f"was interrupted while sending {message['publication_id']}: {exc}"
+                        f"lost: {exc}. Reconnecting to another broker..."
                     )
-                    break
+                    await close_writer(writer)
+                    writer = None
+                    new_broker = self.choose_alternative_broker(broker.broker_id)
+                    if new_broker is None:
+                        print(f"[{self.publisher_id}] no alternative brokers available")
+                        break
+                    try:
+                        reader, writer = await asyncio.open_connection(
+                            new_broker.host, new_broker.port,
+                        )
+                        broker = new_broker
+                        self.connected_broker = broker
+                        print(
+                            f"[{self.publisher_id}] reconnected to {broker.broker_id}"
+                            f" at {broker.host}:{broker.port}"
+                        )
+                        self.sent_count -= 1
+                        publication_index -= 1
+                        continue
+                    except (ConnectionError, OSError) as reconnect_exc:
+                        print(
+                            f"[{self.publisher_id}] reconnection failed: {reconnect_exc}"
+                        )
+                        break
                 except asyncio.TimeoutError:
                     print(
                         f"[{self.publisher_id}] timed out while sending "
@@ -157,7 +188,8 @@ class Publisher:
                         break
                     await asyncio.sleep(min(self.publish_interval_seconds, remaining))
         finally:
-            await close_writer(writer)
+            if writer is not None:
+                await close_writer(writer)
 
         elapsed = time.time() - start_time
         print(

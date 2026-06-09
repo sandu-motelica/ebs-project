@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-06-09T19:31:51.201546+00:00",
+  "generated_at": "2026-06-09T19:52:46.723682+00:00",
   "subscription_file": "data-generator/subscriptions_eq_25.txt",
   "publication_file": "data-generator/publications.txt",
-  "setup_started_at": 1781033507.0817301,
-  "feed_started_at": 1781033508.1870499,
-  "feed_ended_at": 1781033510.2004092,
-  "experiment_ended_at": 1781033511.201519,
-  "feed_window_seconds": 2.013359308242798,
+  "setup_started_at": 1781034762.5927522,
+  "feed_started_at": 1781034763.699861,
+  "feed_ended_at": 1781034765.7224388,
+  "experiment_ended_at": 1781034766.723632,
+  "feed_window_seconds": 2.0225777626037598,
   "distribution_wait_seconds": 1,
   "subscriptions_registered_total": 9,
   "subscriber_subscription_counts": {
@@ -22,7 +22,7 @@
   "received_notifications_total": 33,
   "received_notifications_outside_feed_window": 0,
   "distinct_publications_delivered": 20,
-  "average_latency_ms": 0.86573398474491,
+  "average_latency_ms": 1.1956547245834812,
   "publishers": {
     "pub_1": {
       "connected_broker": "broker_1",

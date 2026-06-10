@@ -1,5 +1,5 @@
 {
-  "output_dir": "results_test",
+  "output_dir": "results",
   "subscription_file": "data-generator/subscriptions_eq_100.txt",
   "publication_file": "data-generator/publications.txt",
   "distribution_wait_seconds": 2,

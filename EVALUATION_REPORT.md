@@ -1,4 +1,4 @@
-# Raport de evaluare - Sistem Publish/Subscribe Content-Based
+# Raport de evaluare
 
 ## 1. Configuratia experimentului
 

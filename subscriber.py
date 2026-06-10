@@ -45,6 +45,9 @@ class Subscriber:
         self.connected_broker = None
         self.subscriptions = []
         self.received_notifications = []
+        self.received_notification_count = 0
+        self.total_notification_latency = 0.0
+        self.distinct_publication_ids = set()
 
         self._random = random.Random(random_seed)
         self.server = None
@@ -197,6 +200,9 @@ class Subscriber:
             "publication": message["publication"],
         }
         self.received_notifications.append(notification_record)
+        self.received_notification_count += 1
+        self.total_notification_latency += latency
+        self.distinct_publication_ids.add(message["publication_id"])
 
         print(
             f"[{self.subscriber_id}] received {message['publication_id']} "
@@ -211,6 +217,18 @@ class Subscriber:
         return sum(
             notification["latency"] for notification in self.received_notifications
         ) / len(self.received_notifications)
+
+    def export_stats(self):
+        return {
+            "subscriber_id": self.subscriber_id,
+            "subscription_count": len(self.subscriptions),
+            "connected_broker": (
+                self.connected_broker.broker_id if self.connected_broker else None
+            ),
+            "received_notifications_total": self.received_notification_count,
+            "total_latency_seconds": self.total_notification_latency,
+            "distinct_publications": sorted(self.distinct_publication_ids),
+        }
 
 
 def load_config(config_path):

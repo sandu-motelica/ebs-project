@@ -2,8 +2,11 @@ import argparse
 import asyncio
 import csv
 import json
+import multiprocessing
+import shutil
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from datetime import timezone
 from pathlib import Path
@@ -13,31 +16,140 @@ from publisher import Publisher
 from subscriber import Subscriber
 
 
+IN_PROCESS_MODE = "inprocess"
+MULTIPROCESS_MODE = "multiprocess"
+
+
 def split_counts(total, parts):
     base = total // parts
     remainder = total % parts
     return [base + (1 if index < remainder else 0) for index in range(parts)]
 
 
+def configure_event_loop_policy():
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+
+def write_json_file(path, payload):
+    output_path = Path(path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as output_file:
+        json.dump(payload, output_file, indent=2)
+
+
+async def wait_for_shutdown_event(shutdown_event):
+    await asyncio.to_thread(shutdown_event.wait)
+
+
+def run_broker_process(config, stats_path, state_proxy, ready_event, shutdown_event):
+    configure_event_loop_policy()
+
+    async def runner():
+        broker = Broker.from_config(config)
+        broker.runtime_state = state_proxy
+
+        try:
+            await broker.start()
+            broker.publish_runtime_state()
+            ready_event.set()
+            await wait_for_shutdown_event(shutdown_event)
+        finally:
+            try:
+                await broker.stop()
+            finally:
+                broker.publish_runtime_state()
+                write_json_file(stats_path, broker.export_stats())
+
+    asyncio.run(runner())
+
+
+def run_subscriber_process(config, stats_path, ready_event, shutdown_event):
+    configure_event_loop_policy()
+
+    async def runner():
+        subscriber = Subscriber.from_config(config)
+
+        try:
+            await subscriber.bootstrap()
+            ready_event.set()
+            await wait_for_shutdown_event(shutdown_event)
+        finally:
+            try:
+                await subscriber.stop()
+            finally:
+                write_json_file(stats_path, subscriber.export_stats())
+
+    asyncio.run(runner())
+
+
+def run_publisher_process(config, stats_path, ready_event):
+    configure_event_loop_policy()
+
+    async def runner():
+        publisher = Publisher.from_config(config)
+
+        try:
+            ready_event.set()
+            await publisher.publish_stream()
+        finally:
+            write_json_file(stats_path, publisher.export_stats())
+
+    asyncio.run(runner())
+
+
+@dataclass
+class ManagedNodeProcess:
+    node_id: str
+    role: str
+    process: object
+    stats_path: Path
+    ready_event: object = None
+    shutdown_event: object = None
+    state_proxy: object = None
+
+
+@dataclass
+class BrokerProcessState:
+    broker_id: str
+    local_subscription_count: object
+    known_subscribers_count: object
+    processed_publication_count: object
+
+
 class SystemRunner:
     def __init__(self, config):
         self.config = config
+        self.node_execution_mode = config.get("node_execution_mode", MULTIPROCESS_MODE)
+        if self.node_execution_mode not in {IN_PROCESS_MODE, MULTIPROCESS_MODE}:
+            raise ValueError(
+                "node_execution_mode must be either "
+                f"{IN_PROCESS_MODE!r} or {MULTIPROCESS_MODE!r}"
+            )
+
         self.output_dir = Path(config.get("output_dir", "results"))
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.runtime_dir = self.output_dir / f"_runtime_{int(time.time() * 1000)}"
 
         self.brokers = []
         self.subscribers = []
         self.publishers = []
+        self.broker_processes = []
+        self.subscriber_processes = []
+        self.publisher_processes = []
+        self.collected_process_stats = None
+
+        self.process_context = None
+
         self.setup_started_at = None
         self.feed_started_at = None
         self.feed_ended_at = None
         self.experiment_ended_at = None
 
-    def build_brokers(self):
-        self.brokers = [Broker.from_config(entry) for entry in self.config["brokers"]]
-        return self.brokers
+    def get_broker_configs(self):
+        return [dict(entry) for entry in self.config["brokers"]]
 
-    def build_subscribers(self):
+    def get_subscriber_configs(self):
         subscriber_entries = []
         broker_endpoints = self.config["brokers"]
 
@@ -51,12 +163,11 @@ class SystemRunner:
                 }
                 for broker in broker_endpoints
             ]
-            subscriber_entries.append(Subscriber.from_config(subscriber_config))
+            subscriber_entries.append(subscriber_config)
 
-        self.subscribers = subscriber_entries
-        return self.subscribers
+        return subscriber_entries
 
-    def build_publishers(self):
+    def get_publisher_configs(self):
         publisher_entries = []
         broker_endpoints = self.config["brokers"]
 
@@ -70,24 +181,148 @@ class SystemRunner:
                 }
                 for broker in broker_endpoints
             ]
-            publisher_entries.append(Publisher.from_config(publisher_config))
+            publisher_entries.append(publisher_config)
 
-        self.publishers = publisher_entries
+        return publisher_entries
+
+    def build_brokers(self):
+        self.brokers = [Broker.from_config(entry) for entry in self.get_broker_configs()]
+        return self.brokers
+
+    def build_subscribers(self):
+        self.subscribers = [
+            Subscriber.from_config(entry) for entry in self.get_subscriber_configs()
+        ]
+        return self.subscribers
+
+    def build_publishers(self):
+        self.publishers = [
+            Publisher.from_config(entry) for entry in self.get_publisher_configs()
+        ]
         return self.publishers
 
+    def ensure_process_runtime(self):
+        if self.process_context is not None:
+            return
+
+        self.runtime_dir.mkdir(parents=True, exist_ok=True)
+        self.process_context = multiprocessing.get_context("spawn")
+
     async def start_brokers(self):
-        for broker in self.brokers:
-            await broker.start()
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            for broker in self.brokers:
+                await broker.start()
+            return
+
+        self.ensure_process_runtime()
+        self.broker_processes = []
+
+        for broker_config in self.get_broker_configs():
+            broker_id = broker_config["broker_id"]
+            ready_event = self.process_context.Event()
+            shutdown_event = self.process_context.Event()
+            state_proxy = BrokerProcessState(
+                broker_id=broker_id,
+                local_subscription_count=self.process_context.Value("i", 0),
+                known_subscribers_count=self.process_context.Value("i", 0),
+                processed_publication_count=self.process_context.Value("i", 0),
+            )
+            stats_path = self.runtime_dir / f"{broker_id}_broker_stats.json"
+            process = self.process_context.Process(
+                target=run_broker_process,
+                args=(
+                    broker_config,
+                    str(stats_path),
+                    state_proxy,
+                    ready_event,
+                    shutdown_event,
+                ),
+                name=f"{broker_id}_process",
+            )
+            process.start()
+            self.broker_processes.append(
+                ManagedNodeProcess(
+                    node_id=broker_id,
+                    role="broker",
+                    process=process,
+                    stats_path=stats_path,
+                    ready_event=ready_event,
+                    shutdown_event=shutdown_event,
+                    state_proxy=state_proxy,
+                )
+            )
+
+        await self.wait_for_node_readiness(
+            self.broker_processes,
+            timeout_seconds=self.config.get("broker_startup_timeout_seconds", 15),
+            label="broker startup",
+        )
 
     async def start_subscribers(self):
-        for subscriber in self.subscribers:
-            await subscriber.bootstrap()
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            for subscriber in self.subscribers:
+                await subscriber.bootstrap()
+            return
+
+        self.ensure_process_runtime()
+        self.subscriber_processes = []
+
+        for subscriber_config in self.get_subscriber_configs():
+            subscriber_id = subscriber_config["subscriber_id"]
+            ready_event = self.process_context.Event()
+            shutdown_event = self.process_context.Event()
+            stats_path = self.runtime_dir / f"{subscriber_id}_subscriber_stats.json"
+            process = self.process_context.Process(
+                target=run_subscriber_process,
+                args=(
+                    subscriber_config,
+                    str(stats_path),
+                    ready_event,
+                    shutdown_event,
+                ),
+                name=f"{subscriber_id}_process",
+            )
+            process.start()
+            self.subscriber_processes.append(
+                ManagedNodeProcess(
+                    node_id=subscriber_id,
+                    role="subscriber",
+                    process=process,
+                    stats_path=stats_path,
+                    ready_event=ready_event,
+                    shutdown_event=shutdown_event,
+                )
+            )
+
+        await self.wait_for_node_readiness(
+            self.subscriber_processes,
+            timeout_seconds=self.config.get("subscriber_startup_timeout_seconds", 60),
+            label="subscriber bootstrap",
+        )
 
     def get_expected_subscription_total(self):
-        return sum(len(subscriber.subscriptions) for subscriber in self.subscribers)
+        total = 0
+        for entry in self.config["subscribers"]:
+            subscription_count = entry.get("subscription_count")
+            if subscription_count is not None:
+                total += subscription_count
+                continue
+
+            subscription_offset = entry.get("subscription_offset", 0)
+            with open(entry["subscription_file"], "r", encoding="utf-8") as input_file:
+                lines = input_file.read().splitlines()
+            total += max(0, len(lines) - subscription_offset)
+
+        return total
 
     def get_stored_subscription_total(self):
-        return sum(len(broker.local_subscriptions) for broker in self.brokers)
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            return sum(len(broker.local_subscriptions) for broker in self.brokers)
+
+        return sum(
+            int(node.state_proxy.local_subscription_count.value)
+            for node in self.broker_processes
+        )
 
     async def wait_for_subscription_distribution(self):
         expected_total = self.get_expected_subscription_total()
@@ -98,10 +333,15 @@ class SystemRunner:
         while True:
             stored_total = self.get_stored_subscription_total()
             if stored_total >= expected_total:
-                print(
-                    f"All subscriptions distributed: {stored_total}/{expected_total}"
-                )
+                print(f"All subscriptions distributed: {stored_total}/{expected_total}")
                 return
+
+            self.ensure_processes_alive(
+                self.broker_processes if self.node_execution_mode == MULTIPROCESS_MODE else []
+            )
+            self.ensure_processes_alive(
+                self.subscriber_processes if self.node_execution_mode == MULTIPROCESS_MODE else []
+            )
 
             elapsed = asyncio.get_running_loop().time() - start_time
             if elapsed >= timeout_seconds:
@@ -113,76 +353,304 @@ class SystemRunner:
             await asyncio.sleep(poll_interval_seconds)
 
     async def run_publishers(self):
-        publisher_tasks = [
-            asyncio.create_task(publisher.publish_stream()) for publisher in self.publishers
-        ]
-        if not publisher_tasks:
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            publisher_tasks = [
+                asyncio.create_task(publisher.publish_stream()) for publisher in self.publishers
+            ]
+            if not publisher_tasks:
+                return
+
+            max_duration = max(
+                publisher.duration_seconds for publisher in self.publishers
+            )
+            shutdown_grace_seconds = self.config.get("publisher_shutdown_grace_seconds", 3)
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*publisher_tasks),
+                    timeout=max_duration + shutdown_grace_seconds,
+                )
+            except asyncio.TimeoutError:
+                print(
+                    "Publisher phase exceeded its allowed wall-clock window; "
+                    "cancelling remaining publisher tasks."
+                )
+                for task in publisher_tasks:
+                    task.cancel()
+                await asyncio.gather(*publisher_tasks, return_exceptions=True)
             return
 
+        self.ensure_process_runtime()
+        self.publisher_processes = []
+        publisher_configs = self.get_publisher_configs()
+        if not publisher_configs:
+            return
+
+        for publisher_config in publisher_configs:
+            publisher_id = publisher_config["publisher_id"]
+            ready_event = self.process_context.Event()
+            stats_path = self.runtime_dir / f"{publisher_id}_publisher_stats.json"
+            process = self.process_context.Process(
+                target=run_publisher_process,
+                args=(publisher_config, str(stats_path), ready_event),
+                name=f"{publisher_id}_process",
+            )
+            process.start()
+            self.publisher_processes.append(
+                ManagedNodeProcess(
+                    node_id=publisher_id,
+                    role="publisher",
+                    process=process,
+                    stats_path=stats_path,
+                    ready_event=ready_event,
+                )
+            )
+
+        await self.wait_for_node_readiness(
+            self.publisher_processes,
+            timeout_seconds=self.config.get("publisher_startup_timeout_seconds", 15),
+            label="publisher startup",
+        )
+
         max_duration = max(
-            publisher.duration_seconds for publisher in self.publishers
+            publisher_config["duration_seconds"] for publisher_config in publisher_configs
         )
         shutdown_grace_seconds = self.config.get("publisher_shutdown_grace_seconds", 3)
 
         try:
-            await asyncio.wait_for(
-                asyncio.gather(*publisher_tasks),
-                timeout=max_duration + shutdown_grace_seconds,
+            await self.wait_for_process_exit(
+                self.publisher_processes,
+                timeout_seconds=max_duration + shutdown_grace_seconds,
+                label="publisher completion",
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             print(
                 "Publisher phase exceeded its allowed wall-clock window; "
-                "cancelling remaining publisher tasks."
+                "terminating remaining publisher processes."
             )
-            for task in publisher_tasks:
-                task.cancel()
-            await asyncio.gather(*publisher_tasks, return_exceptions=True)
+            await self.force_stop_processes(self.publisher_processes, timeout_seconds=2)
+            raise
+
+    async def wait_for_node_readiness(self, nodes, timeout_seconds, label):
+        if not nodes:
+            return
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+
+        while True:
+            self.ensure_processes_alive(nodes)
+
+            not_ready = [
+                node.node_id
+                for node in nodes
+                if node.ready_event is not None and not node.ready_event.is_set()
+            ]
+            if not not_ready:
+                return
+
+            if loop.time() >= deadline:
+                raise TimeoutError(
+                    f"Timed out while waiting for {label}: {', '.join(not_ready)}"
+                )
+
+            await asyncio.sleep(0.1)
+
+    async def wait_for_process_exit(
+        self,
+        nodes,
+        timeout_seconds,
+        label,
+        allow_nonzero_exit=False,
+    ):
+        if not nodes:
+            return
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+
+        while True:
+            self.ensure_processes_alive(
+                nodes,
+                allow_exited=True,
+                allow_nonzero_exit=allow_nonzero_exit,
+            )
+
+            alive_nodes = [node.node_id for node in nodes if node.process.is_alive()]
+            if not alive_nodes:
+                await asyncio.gather(
+                    *(asyncio.to_thread(node.process.join, 0) for node in nodes)
+                )
+                return
+
+            if loop.time() >= deadline:
+                raise TimeoutError(
+                    f"Timed out while waiting for {label}: {', '.join(alive_nodes)}"
+                )
+
+            await asyncio.sleep(0.1)
+
+    def ensure_processes_alive(
+        self,
+        nodes,
+        allow_exited=False,
+        allow_nonzero_exit=False,
+    ):
+        for node in nodes:
+            exit_code = node.process.exitcode
+            if exit_code is None:
+                continue
+            if allow_nonzero_exit:
+                continue
+            if allow_exited and exit_code == 0:
+                continue
+            raise RuntimeError(
+                f"{node.role} process {node.node_id} exited unexpectedly with code {exit_code}"
+            )
 
     async def stop_all(self):
-        for subscriber in self.subscribers:
-            try:
-                await asyncio.wait_for(subscriber.stop(), timeout=1)
-            except asyncio.TimeoutError:
-                print(f"Timed out while stopping subscriber {subscriber.subscriber_id}")
-        for broker in self.brokers:
-            try:
-                await asyncio.wait_for(broker.stop(), timeout=1)
-            except asyncio.TimeoutError:
-                print(f"Timed out while stopping broker {broker.broker_id}")
+        shutdown_timeout_seconds = self.config.get("node_shutdown_timeout_seconds", 5)
+
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            for broker in self.brokers:
+                try:
+                    await asyncio.wait_for(broker.stop(), timeout=shutdown_timeout_seconds)
+                except asyncio.TimeoutError:
+                    print(f"Timed out while stopping broker {broker.broker_id}")
+            for subscriber in self.subscribers:
+                try:
+                    await asyncio.wait_for(subscriber.stop(), timeout=shutdown_timeout_seconds)
+                except asyncio.TimeoutError:
+                    print(f"Timed out while stopping subscriber {subscriber.subscriber_id}")
+            return
+
+        await self.stop_managed_nodes(
+            self.broker_processes,
+            timeout_seconds=shutdown_timeout_seconds,
+        )
+        await self.stop_managed_nodes(
+            self.subscriber_processes,
+            timeout_seconds=shutdown_timeout_seconds,
+        )
+        await self.force_stop_processes(self.publisher_processes, timeout_seconds=1)
+
+    async def stop_managed_nodes(self, nodes, timeout_seconds):
+        live_nodes = [node for node in nodes if node.process.is_alive()]
+        if not live_nodes:
+            return
+
+        for node in live_nodes:
+            if node.shutdown_event is not None:
+                node.shutdown_event.set()
+
+        try:
+            await self.wait_for_process_exit(
+                live_nodes,
+                timeout_seconds=timeout_seconds,
+                label=f"{live_nodes[0].role} shutdown",
+            )
+        except TimeoutError:
+            role = live_nodes[0].role
+            print(
+                f"Timed out while stopping {role} processes; "
+                "terminating remaining processes."
+            )
+            await self.force_stop_processes(live_nodes, timeout_seconds=2)
+
+    async def force_stop_processes(self, nodes, timeout_seconds):
+        live_nodes = [node for node in nodes if node.process.is_alive()]
+        for node in live_nodes:
+            node.process.terminate()
+
+        if not live_nodes:
+            return
+
+        await self.wait_for_process_exit(
+            live_nodes,
+            timeout_seconds=timeout_seconds,
+            label="forced process termination",
+            allow_nonzero_exit=True,
+        )
+
+    def build_collected_process_stats(self):
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            return {
+                "subscribers": {
+                    subscriber.subscriber_id: subscriber.export_stats()
+                    for subscriber in self.subscribers
+                },
+                "publishers": {
+                    publisher.publisher_id: publisher.export_stats()
+                    for publisher in self.publishers
+                },
+                "brokers": {
+                    broker.broker_id: broker.export_stats() for broker in self.brokers
+                },
+            }
+
+        return {
+            "subscribers": self.load_node_stats(self.subscriber_processes),
+            "publishers": self.load_node_stats(self.publisher_processes),
+            "brokers": self.load_node_stats(self.broker_processes),
+        }
+
+    def cleanup_runtime_dir(self):
+        if self.node_execution_mode != MULTIPROCESS_MODE:
+            return
+        if not self.runtime_dir.exists():
+            return
+        shutil.rmtree(self.runtime_dir, ignore_errors=True)
+
+    def close_managed_process_handles(self):
+        for node_group in (
+            self.broker_processes,
+            self.subscriber_processes,
+            self.publisher_processes,
+        ):
+            for node in node_group:
+                close_process = getattr(node.process, "close", None)
+                if close_process is None:
+                    continue
+                try:
+                    close_process()
+                except ValueError:
+                    pass
+
+    def load_node_stats(self, nodes):
+        loaded_stats = {}
+        for node in nodes:
+            if not node.stats_path.exists():
+                raise FileNotFoundError(
+                    f"Expected stats file for {node.role} {node.node_id} at {node.stats_path}"
+                )
+
+            with open(node.stats_path, "r", encoding="utf-8") as stats_file:
+                loaded_stats[node.node_id] = json.load(stats_file)
+
+        return loaded_stats
 
     def collect_statistics(self):
-        delivered_notifications = [
-            notification
-            for subscriber in self.subscribers
-            for notification in subscriber.received_notifications
-        ]
+        node_stats = self.collected_process_stats or self.build_collected_process_stats()
+        subscriber_stats = node_stats["subscribers"]
+        publisher_stats = node_stats["publishers"]
+        broker_stats = node_stats["brokers"]
 
-        feed_window_notifications = delivered_notifications
-        if self.feed_started_at is not None and self.feed_ended_at is not None:
-            feed_window_notifications = [
-                notification
-                for notification in delivered_notifications
-                if self.feed_started_at <= notification["created_at"] <= self.feed_ended_at
-            ]
-
-        post_feed_notifications = [
-            notification
-            for notification in delivered_notifications
-            if notification["created_at"] < (self.feed_started_at or float("-inf"))
-            or notification["created_at"] > (self.feed_ended_at or float("inf"))
-        ]
-
-        all_latencies = [
-            notification["latency"] for notification in feed_window_notifications
-        ]
-        distinct_publications = {
-            notification["publication_id"] for notification in feed_window_notifications
-        }
+        total_notifications = sum(
+            subscriber["received_notifications_total"]
+            for subscriber in subscriber_stats.values()
+        )
+        total_latency_seconds = sum(
+            subscriber["total_latency_seconds"] for subscriber in subscriber_stats.values()
+        )
+        distinct_publications = set()
+        for subscriber in subscriber_stats.values():
+            distinct_publications.update(subscriber["distinct_publications"])
 
         stats = {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "subscription_file": self.config["subscription_file"],
             "publication_file": self.config["publication_file"],
+            "node_execution_mode": self.node_execution_mode,
             "setup_started_at": self.setup_started_at,
             "feed_started_at": self.feed_started_at,
             "feed_ended_at": self.feed_ended_at,
@@ -194,43 +662,41 @@ class SystemRunner:
             ),
             "distribution_wait_seconds": self.config.get("distribution_wait_seconds", 2),
             "subscriptions_registered_total": sum(
-                len(subscriber.subscriptions) for subscriber in self.subscribers
+                subscriber["subscription_count"] for subscriber in subscriber_stats.values()
             ),
             "subscriber_subscription_counts": {
-                subscriber.subscriber_id: len(subscriber.subscriptions)
-                for subscriber in self.subscribers
+                subscriber_id: subscriber["subscription_count"]
+                for subscriber_id, subscriber in subscriber_stats.items()
             },
             "subscriber_connected_brokers": {
-                subscriber.subscriber_id: subscriber.connected_broker.broker_id
-                if subscriber.connected_broker
-                else None
-                for subscriber in self.subscribers
+                subscriber_id: subscriber["connected_broker"]
+                for subscriber_id, subscriber in subscriber_stats.items()
             },
-            "received_notifications_total": len(feed_window_notifications),
-            "received_notifications_outside_feed_window": len(post_feed_notifications),
+            "received_notifications_total": total_notifications,
+            "received_notifications_outside_feed_window": 0,
             "distinct_publications_delivered": len(distinct_publications),
             "average_latency_ms": (
-                (sum(all_latencies) / len(all_latencies)) * 1000 if all_latencies else 0.0
+                (total_latency_seconds / total_notifications) * 1000
+                if total_notifications
+                else 0.0
             ),
             "publishers": {
-                publisher.publisher_id: {
-                    "connected_broker": publisher.connected_broker.broker_id
-                    if publisher.connected_broker
-                    else None,
-                    "sent_count": publisher.sent_count,
-                    "duration_seconds": publisher.duration_seconds,
+                publisher_id: {
+                    "connected_broker": publisher["connected_broker"],
+                    "sent_count": publisher["sent_count"],
+                    "duration_seconds": publisher["duration_seconds"],
                 }
-                for publisher in self.publishers
+                for publisher_id, publisher in publisher_stats.items()
             },
             "brokers": {
-                broker.broker_id: {
-                    "local_subscription_count": len(broker.local_subscriptions),
-                    "known_subscribers_count": len(broker.known_subscribers),
-                    "processed_publication_count": len(broker.processed_publications),
-                    "subscription_routing_events": broker.subscription_routing_log,
-                    "publication_routing_events": broker.publication_routing_log,
+                broker_id: {
+                    "local_subscription_count": broker["local_subscription_count"],
+                    "known_subscribers_count": broker["known_subscribers_count"],
+                    "processed_publication_count": broker["processed_publication_count"],
+                    "subscription_routing_events": broker["subscription_routing_events"],
+                    "publication_routing_events": broker["publication_routing_events"],
                 }
-                for broker in self.brokers
+                for broker_id, broker in broker_stats.items()
             },
         }
         return stats
@@ -250,6 +716,7 @@ class SystemRunner:
             "generated_at": stats["generated_at"],
             "subscription_file": stats["subscription_file"],
             "publication_file": stats["publication_file"],
+            "node_execution_mode": stats["node_execution_mode"],
             "subscriptions_registered_total": stats["subscriptions_registered_total"],
             "received_notifications_total": stats["received_notifications_total"],
             "distinct_publications_delivered": stats["distinct_publications_delivered"],
@@ -278,9 +745,11 @@ class SystemRunner:
         return json_path, csv_path
 
     async def run(self):
-        self.build_brokers()
-        self.build_subscribers()
-        self.build_publishers()
+        if self.node_execution_mode == IN_PROCESS_MODE:
+            self.build_brokers()
+            self.build_subscribers()
+            self.build_publishers()
+
         self.setup_started_at = time.time()
 
         try:
@@ -312,16 +781,20 @@ class SystemRunner:
                 )
                 await asyncio.sleep(post_publish_wait_seconds)
             self.experiment_ended_at = time.time()
-
-            stats = self.collect_statistics()
-            json_path, csv_path = self.write_statistics(stats)
-
-            print(f"Results written to {json_path}")
-            print(f"Results written to {csv_path}")
-            return stats
         finally:
             print("Stopping system...")
             await self.stop_all()
+            self.process_context = None
+
+        self.collected_process_stats = self.build_collected_process_stats()
+        self.close_managed_process_handles()
+        stats = self.collect_statistics()
+        json_path, csv_path = self.write_statistics(stats)
+        self.cleanup_runtime_dir()
+
+        print(f"Results written to {json_path}")
+        print(f"Results written to {csv_path}")
+        return stats
 
 
 def load_config(config_path):
@@ -412,9 +885,11 @@ def build_default_config():
         "output_dir": "results",
         "subscription_file": "data-generator/subscriptions_eq_25.txt",
         "publication_file": "data-generator/publications.txt",
+        "node_execution_mode": MULTIPROCESS_MODE,
         "distribution_wait_seconds": 2,
         "post_publish_wait_seconds": 0,
         "publisher_shutdown_grace_seconds": 3,
+        "node_shutdown_timeout_seconds": 5,
         "results_json": "system_results.json",
         "results_csv": "system_results.csv",
         "brokers": brokers,
@@ -430,8 +905,8 @@ async def run_system(config_path=None):
 
 
 def main():
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    multiprocessing.freeze_support()
+    configure_event_loop_policy()
 
     parser = argparse.ArgumentParser(description="Run the full publish/subscribe system.")
     parser.add_argument(

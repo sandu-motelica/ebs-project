@@ -1,11 +1,11 @@
 {
-  "output_dir": "results",
-  "subscription_file": "data-generator/subscriptions_eq_25.txt",
+  "output_dir": "results_eq100",
+  "subscription_file": "data-generator/subscriptions_eq_100.txt",
   "publication_file": "data-generator/publications.txt",
   "distribution_wait_seconds": 2,
   "subscription_distribution_timeout_seconds": 120,
   "subscription_distribution_poll_seconds": 0.25,
-  "post_publish_wait_seconds": 0,
+  "post_publish_wait_seconds": 2,
   "publisher_shutdown_grace_seconds": 3,
   "results_json": "system_results.json",
   "results_csv": "system_results.csv",
@@ -52,7 +52,7 @@
       "subscriber_id": "sub_1",
       "host": "127.0.0.1",
       "port": 7001,
-      "subscription_file": "data-generator/subscriptions_eq_25.txt",
+      "subscription_file": "data-generator/subscriptions_eq_100.txt",
       "subscription_count": 3334,
       "subscription_offset": 0,
       "random_seed": 101
@@ -61,7 +61,7 @@
       "subscriber_id": "sub_2",
       "host": "127.0.0.1",
       "port": 7002,
-      "subscription_file": "data-generator/subscriptions_eq_25.txt",
+      "subscription_file": "data-generator/subscriptions_eq_100.txt",
       "subscription_count": 3333,
       "subscription_offset": 3334,
       "random_seed": 102
@@ -70,7 +70,7 @@
       "subscriber_id": "sub_3",
       "host": "127.0.0.1",
       "port": 7003,
-      "subscription_file": "data-generator/subscriptions_eq_25.txt",
+      "subscription_file": "data-generator/subscriptions_eq_100.txt",
       "subscription_count": 3333,
       "subscription_offset": 6667,
       "random_seed": 103

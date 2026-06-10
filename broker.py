@@ -57,6 +57,7 @@ class Broker:
         self.send_semaphore = asyncio.Semaphore(max_concurrent_sends)
         self.connection_pool = {}
         self.connection_pool_lock = asyncio.Lock()
+        self.runtime_state = None
 
         self.server = None
 
@@ -105,6 +106,7 @@ class Broker:
             self.port,
             backlog=512,
         )
+        self.publish_runtime_state()
         print(f"[{self.broker_id}] listening on {self.host}:{self.port}")
 
     async def serve_forever(self):
@@ -164,6 +166,7 @@ class Broker:
             "host": message["host"],
             "port": message["port"],
         }
+        self.publish_runtime_state()
         print(
             f"[{self.broker_id}] registered subscriber {subscriber_id}"
             f" at {message['host']}:{message['port']}"
@@ -266,6 +269,7 @@ class Broker:
             "target_broker_id": target_broker_id,
             "route_path": list(route_path),
         }
+        self.publish_runtime_state()
 
     def log_subscription_routing(
         self,
@@ -304,6 +308,7 @@ class Broker:
             return
 
         self.processed_publications.add(publication_id)
+        self.publish_runtime_state()
 
         visited_brokers = list(message.get("visited_brokers", []))
         if self.broker_id not in visited_brokers:
@@ -526,6 +531,43 @@ class Broker:
 
         for connection in connections:
             await close_writer(connection["writer"])
+
+    def publish_runtime_state(self):
+        if self.runtime_state is None:
+            return
+
+        state_payload = {
+            "broker_id": self.broker_id,
+            "local_subscription_count": len(self.local_subscriptions),
+            "known_subscribers_count": len(self.known_subscribers),
+            "processed_publication_count": len(self.processed_publications),
+        }
+
+        if hasattr(self.runtime_state, "update"):
+            self.runtime_state.update(state_payload)
+            return
+
+        for field_name, value in state_payload.items():
+            field = getattr(self.runtime_state, field_name, None)
+            if field is None:
+                continue
+
+            if hasattr(field, "get_lock"):
+                with field.get_lock():
+                    field.value = value
+                continue
+
+            setattr(self.runtime_state, field_name, value)
+
+    def export_stats(self):
+        return {
+            "broker_id": self.broker_id,
+            "local_subscription_count": len(self.local_subscriptions),
+            "known_subscribers_count": len(self.known_subscribers),
+            "processed_publication_count": len(self.processed_publications),
+            "subscription_routing_events": self.subscription_routing_log,
+            "publication_routing_events": self.publication_routing_log,
+        }
 
 
 

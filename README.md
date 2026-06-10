@@ -54,6 +54,10 @@ Run the main evaluation:
 python run_system.py --config config_system.json
 ```
 
+By default, `run_system.py` now launches brokers, subscribers, and publishers as
+separate Python processes. If you want the old single-process orchestration for
+comparison, set `"node_execution_mode": "inprocess"` in the system config.
+
 ## Results
 
 The orchestrator writes results to JSON and CSV files in the configured output folder:

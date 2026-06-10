@@ -165,6 +165,16 @@ class Publisher:
             f"in {elapsed:.2f} seconds via {broker.broker_id}"
         )
 
+    def export_stats(self):
+        return {
+            "publisher_id": self.publisher_id,
+            "connected_broker": (
+                self.connected_broker.broker_id if self.connected_broker else None
+            ),
+            "sent_count": self.sent_count,
+            "duration_seconds": self.duration_seconds,
+        }
+
 
 def load_config(config_path):
     with open(config_path, "r", encoding="utf-8") as config_file:

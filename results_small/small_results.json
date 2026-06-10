@@ -1,12 +1,13 @@
 {
-  "generated_at": "2026-06-09T19:31:51.201546+00:00",
+  "generated_at": "2026-06-10T08:59:31.241887+00:00",
   "subscription_file": "data-generator/subscriptions_eq_25.txt",
   "publication_file": "data-generator/publications.txt",
-  "setup_started_at": 1781033507.0817301,
-  "feed_started_at": 1781033508.1870499,
-  "feed_ended_at": 1781033510.2004092,
-  "experiment_ended_at": 1781033511.201519,
-  "feed_window_seconds": 2.013359308242798,
+  "node_execution_mode": "multiprocess",
+  "setup_started_at": 1781081966.322135,
+  "feed_started_at": 1781081967.7951932,
+  "feed_ended_at": 1781081969.9908361,
+  "experiment_ended_at": 1781081970.9961715,
+  "feed_window_seconds": 2.1956429481506348,
   "distribution_wait_seconds": 1,
   "subscriptions_registered_total": 9,
   "subscriber_subscription_counts": {
@@ -22,7 +23,7 @@
   "received_notifications_total": 33,
   "received_notifications_outside_feed_window": 0,
   "distinct_publications_delivered": 20,
-  "average_latency_ms": 0.86573398474491,
+  "average_latency_ms": 2.8987003095222246,
   "publishers": {
     "pub_1": {
       "connected_broker": "broker_1",
@@ -76,17 +77,6 @@
       ],
       "publication_routing_events": [
         {
-          "publication_id": "pub_1_1",
-          "broker_id": "broker_1",
-          "visited_brokers": [
-            "broker_1"
-          ],
-          "forwarded_to": [
-            "broker_2"
-          ],
-          "local_matches": 0
-        },
-        {
           "publication_id": "pub_2_1",
           "broker_id": "broker_1",
           "visited_brokers": [
@@ -97,7 +87,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_2",
+          "publication_id": "pub_1_1",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -118,7 +108,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_3",
+          "publication_id": "pub_1_2",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -139,7 +129,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_4",
+          "publication_id": "pub_1_3",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -160,7 +150,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_5",
+          "publication_id": "pub_1_4",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -181,7 +171,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_6",
+          "publication_id": "pub_1_5",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -202,7 +192,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_7",
+          "publication_id": "pub_1_6",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -223,7 +213,7 @@
           "local_matches": 1
         },
         {
-          "publication_id": "pub_1_8",
+          "publication_id": "pub_1_7",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -244,7 +234,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_9",
+          "publication_id": "pub_1_8",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -265,7 +255,7 @@
           "local_matches": 0
         },
         {
-          "publication_id": "pub_1_10",
+          "publication_id": "pub_1_9",
           "broker_id": "broker_1",
           "visited_brokers": [
             "broker_1"
@@ -283,6 +273,17 @@
             "broker_1"
           ],
           "forwarded_to": [],
+          "local_matches": 0
+        },
+        {
+          "publication_id": "pub_1_10",
+          "broker_id": "broker_1",
+          "visited_brokers": [
+            "broker_1"
+          ],
+          "forwarded_to": [
+            "broker_2"
+          ],
           "local_matches": 0
         }
       ]

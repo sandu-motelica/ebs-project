@@ -5,6 +5,7 @@
 Implementarea evaluata foloseste o arhitectura publish/subscribe content-based cu noduri executate ca procese separate.
 
 **Infrastructura:**
+
 - 3 brokeri conectati in topologie liniara: `broker_1 -- broker_2 -- broker_3`
 - 3 subscriberi: `sub_1` cu 3334 subscriptii, `sub_2` cu 3333, `sub_3` cu 3333
 - 2 publisheri: `pub_1` si `pub_2`
@@ -14,14 +15,17 @@ Implementarea evaluata foloseste o arhitectura publish/subscribe content-based c
 - mod de executie: `node_execution_mode = "multiprocess"`
 
 **Protocol de comunicatie:**
+
 - mesajele de publicatie dintre publisheri si brokeri sunt serializate cu Protocol Buffers
 - subscriptiile, notificarile si mesajele de inregistrare folosesc JSON peste TCP
 
 **Scenarii evaluate:**
+
 - `EQ_25`: aproximativ 25% dintre conditiile pe campul `company` folosesc operatorul `=`
 - `EQ_100`: 100% dintre conditiile pe campul `company` folosesc operatorul `=`
 
 **Date de intrare:**
+
 - 50000 publicatii generate, cu campurile `company`, `value`, `drop`, `variation`, `date`
 - 10000 subscriptii pentru fiecare scenariu
 - 7 companii posibile: `Google`, `Apple`, `Microsoft`, `Amazon`, `Meta`, `Tesla`, `Netflix`
@@ -30,23 +34,23 @@ Implementarea evaluata foloseste o arhitectura publish/subscribe content-based c
 
 ### Tabel comparativ
 
-| Metrica                       | EQ_25        | EQ_100      |
-|------------------------------|-------------:|------------:|
-| Subscriptii inregistrate     |       10,000 |      10,000 |
-| Publicatii emise             |        1,758 |       1,762 |
-| Publicatii distincte livrate |        1,758 |       1,762 |
-| Rata livrare publicatii      |         100% |        100% |
-| Notificari livrate           |    3,686,262 |   1,726,087 |
-| Latenta medie                |    74.58 ms  |   45.73 ms  |
-| Notificari per publicatie    |     2,096.85 |      979.62 |
+| Metrica                      |          EQ_25 |        EQ_100 |
+| ---------------------------- | -------------: | ------------: |
+| Subscriptii inregistrate     |         10,000 |        10,000 |
+| Publicatii emise             |          1,758 |         1,762 |
+| Publicatii distincte livrate |          1,758 |         1,762 |
+| Rata livrare publicatii      |           100% |          100% |
+| Notificari livrate           |      3,686,262 |     1,726,087 |
+| Latenta medie                |       74.58 ms |      45.73 ms |
+| Notificari per publicatie    |       2,096.85 |        979.62 |
 | Throughput                   | 20,459 notif/s | 9,575 notif/s |
-| Durata feed                  |   180.18 sec |  180.27 sec |
-| Mod executie                 | multiprocess | multiprocess |
+| Durata feed                  |     180.18 sec |    180.27 sec |
+| Mod executie                 |   multiprocess |  multiprocess |
 
 ### Distributia subscriptiilor pe brokeri
 
 | Broker   | EQ_25 | EQ_100 |
-|----------|------:|-------:|
+| -------- | ----: | -----: |
 | broker_1 | 3,420 |  3,420 |
 | broker_2 | 3,305 |  3,305 |
 | broker_3 | 3,275 |  3,275 |
@@ -130,11 +134,11 @@ Publicatiile sunt transmise de la publisheri catre brokeri folosind Protocol Buf
 
 ### Comparatie JSON vs Protobuf pentru publicatii
 
-| Metrica          | JSON      | Protobuf  | Diferenta            |
-|------------------|-----------|-----------|----------------------|
-| Dimensiune mesaj | 237 bytes | 150 bytes | -37% mai compact     |
-| Viteza encode    | 469K msg/s| 304K msg/s| JSON 1.5x mai rapid  |
-| Viteza decode    | 660K msg/s| 418K msg/s| JSON 1.6x mai rapid  |
+| Metrica          | JSON       | Protobuf   | Diferenta           |
+| ---------------- | ---------- | ---------- | ------------------- |
+| Dimensiune mesaj | 237 bytes  | 150 bytes  | -37% mai compact    |
+| Viteza encode    | 469K msg/s | 304K msg/s | JSON 1.5x mai rapid |
+| Viteza decode    | 660K msg/s | 418K msg/s | JSON 1.6x mai rapid |
 
 ### Interpretare
 

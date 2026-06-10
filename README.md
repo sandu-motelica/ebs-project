@@ -23,7 +23,7 @@ This project implements a local content-based publish/subscribe architecture wit
 ## How It Works
 
 Subscribers connect to a random broker, register themselves, and send subscriptions.  
-Each subscription is routed to a target broker chosen by hashing the subscriber ID and subscription ID, so subscriptions from the same subscriber are balanced across multiple brokers.
+Each subscription is routed to a target broker chosen by hashing the subscriber ID and subscription ID, so subscriptions from the same subscriber are balanced across multiple brokers. The broker overlay is respected during this phase: brokers use BFS over the neighbor graph to forward subscriptions hop-by-hop toward the target, and `route_path` records the effective path.
 
 Publishers send publications into the broker overlay.  
 Each broker checks only its local subscriptions, notifies matching subscribers, and forwards the publication to unvisited neighbors using the `visited_brokers` field.

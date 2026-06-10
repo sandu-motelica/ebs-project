@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+from collections import deque
 from dataclasses import dataclass
 
 from common.matcher import match_subscription
@@ -35,6 +36,7 @@ class Broker:
         port,
         neighbors,
         all_brokers,
+        overlay_topology=None,
         max_concurrent_sends=32,
     ):
         self.broker_id = broker_id
@@ -46,6 +48,8 @@ class Broker:
             endpoint.broker_id: endpoint for endpoint in self.all_brokers
         }
         self.neighbors = [self._resolve_neighbor(neighbor) for neighbor in neighbors]
+        self.neighbor_ids = {neighbor.broker_id for neighbor in self.neighbors}
+        self.overlay_graph = self._build_overlay_graph(overlay_topology)
 
         self.local_subscriptions = {}
         self.known_subscribers = {}
@@ -77,6 +81,7 @@ class Broker:
             port=config["port"],
             neighbors=config.get("neighbors", []),
             all_brokers=all_brokers,
+            overlay_topology=config.get("overlay_topology"),
             max_concurrent_sends=config.get("max_concurrent_sends", 32),
         )
 
@@ -98,6 +103,37 @@ class Broker:
             )
 
         raise ValueError(f"Unsupported neighbor definition: {neighbor!r}")
+
+    def _extract_broker_id(self, broker_ref):
+        if isinstance(broker_ref, BrokerEndpoint):
+            return broker_ref.broker_id
+        if isinstance(broker_ref, str):
+            return broker_ref
+        if isinstance(broker_ref, dict):
+            return broker_ref["broker_id"]
+        raise ValueError(f"Unsupported broker reference: {broker_ref!r}")
+
+    def _build_overlay_graph(self, overlay_topology):
+        graph = {endpoint.broker_id: [] for endpoint in self.all_brokers}
+
+        for entry in overlay_topology or []:
+            broker_id = entry["broker_id"]
+            graph.setdefault(broker_id, [])
+
+            seen_neighbors = set(graph[broker_id])
+            for neighbor in entry.get("neighbors", []):
+                neighbor_id = self._extract_broker_id(neighbor)
+                if neighbor_id in seen_neighbors:
+                    continue
+
+                graph[broker_id].append(neighbor_id)
+                seen_neighbors.add(neighbor_id)
+
+        for neighbor in self.neighbors:
+            if neighbor.broker_id not in graph[self.broker_id]:
+                graph[self.broker_id].append(neighbor.broker_id)
+
+        return graph
 
     async def start(self):
         self.server = await asyncio.start_server(
@@ -144,7 +180,7 @@ class Broker:
         message_type = message["type"]
 
         if message_type == REGISTER_SUBSCRIBER:
-            self.handle_register_subscriber(message)
+            await self.handle_register_subscriber(message)
             return
 
         if message_type == SUBSCRIPTION:
@@ -160,16 +196,50 @@ class Broker:
 
         raise ValueError(f"Unsupported message type: {message_type!r}")
 
-    def handle_register_subscriber(self, message):
+    async def handle_register_subscriber(self, message):
         subscriber_id = message["subscriber_id"]
-        self.known_subscribers[subscriber_id] = {
-            "host": message["host"],
-            "port": message["port"],
-        }
-        self.publish_runtime_state()
+        target_broker_id = message.get("target_broker_id")
+        entry_broker_id = message.get("entry_broker_id") or self.broker_id
+        route_path = self.extend_route_path(message.get("route_path"))
+
+        if target_broker_id is None or target_broker_id == self.broker_id:
+            self.known_subscribers[subscriber_id] = {
+                "host": message["host"],
+                "port": message["port"],
+            }
+            self.publish_runtime_state()
+            print(
+                f"[{self.broker_id}] registered subscriber {subscriber_id}"
+                f" at {message['host']}:{message['port']}"
+            )
+            return
+
+        next_hop_broker_id, overlay_path = self.choose_next_hop(
+            target_broker_id,
+            route_path,
+        )
+        forwarded_message = build_register_subscriber(
+            subscriber_id,
+            message["host"],
+            message["port"],
+            target_broker_id=target_broker_id,
+            entry_broker_id=entry_broker_id,
+            route_path=route_path,
+        )
+
+        try:
+            await self.send_to_broker(next_hop_broker_id, forwarded_message)
+        except (ConnectionError, OSError) as exc:
+            print(
+                f"[{self.broker_id}] could not forward subscriber registration for "
+                f"{subscriber_id} toward {target_broker_id} via {next_hop_broker_id}: {exc}"
+            )
+            return
+
         print(
-            f"[{self.broker_id}] registered subscriber {subscriber_id}"
-            f" at {message['host']}:{message['port']}"
+            f"[{self.broker_id}] forwarding subscriber registration for {subscriber_id} "
+            f"toward {target_broker_id} via {next_hop_broker_id} "
+            f"(overlay path: {overlay_path})"
         )
 
     async def handle_subscription(self, message):
@@ -194,11 +264,17 @@ class Broker:
                 subscriber_id=subscriber_id,
                 entry_broker_id=entry_broker_id,
                 target_broker_id=target_broker_id,
+                route_path=route_path,
                 action="stored",
             )
             return
 
-        await self.forward_subscriber_registration(subscriber_id, target_broker_id)
+        if entry_broker_id == self.broker_id:
+            await self.forward_subscriber_registration(subscriber_id, target_broker_id)
+        next_hop_broker_id, overlay_path = self.choose_next_hop(
+            target_broker_id,
+            route_path,
+        )
 
         forwarded_message = build_subscription_message(
             subscriber_id=subscriber_id,
@@ -208,12 +284,15 @@ class Broker:
             entry_broker_id=entry_broker_id,
             route_path=route_path,
         )
-        await self.send_to_broker(target_broker_id, forwarded_message)
+        await self.send_to_broker(next_hop_broker_id, forwarded_message)
         self.log_subscription_routing(
             subscription_id=subscription_id,
             subscriber_id=subscriber_id,
             entry_broker_id=entry_broker_id,
             target_broker_id=target_broker_id,
+            route_path=route_path,
+            next_hop_broker_id=next_hop_broker_id,
+            overlay_path=overlay_path,
             action="routed",
         )
 
@@ -225,9 +304,58 @@ class Broker:
 
     def extend_route_path(self, route_path):
         updated_route_path = list(route_path or [])
-        if not updated_route_path or updated_route_path[-1] != self.broker_id:
-            updated_route_path.append(self.broker_id)
+        if updated_route_path and updated_route_path[-1] == self.broker_id:
+            return updated_route_path
+        if self.broker_id in updated_route_path:
+            raise ValueError(
+                f"Route loop detected for broker {self.broker_id}: {updated_route_path}"
+            )
+        updated_route_path.append(self.broker_id)
         return updated_route_path
+
+    def find_overlay_path(self, target_broker_id, route_path=None):
+        if target_broker_id not in self.overlay_graph:
+            raise ValueError(f"Unknown target broker in overlay: {target_broker_id!r}")
+
+        blocked_brokers = set(route_path or [])
+        blocked_brokers.discard(self.broker_id)
+        blocked_brokers.discard(target_broker_id)
+
+        queue = deque([[self.broker_id]])
+        visited = {self.broker_id}
+
+        while queue:
+            path = queue.popleft()
+            current_broker_id = path[-1]
+            if current_broker_id == target_broker_id:
+                return path
+
+            for neighbor_broker_id in self.overlay_graph.get(current_broker_id, []):
+                if neighbor_broker_id in visited or neighbor_broker_id in blocked_brokers:
+                    continue
+
+                visited.add(neighbor_broker_id)
+                queue.append(path + [neighbor_broker_id])
+
+        raise ValueError(
+            f"No overlay path from {self.broker_id} to {target_broker_id} "
+            f"while respecting route_path={list(route_path or [])}"
+        )
+
+    def choose_next_hop(self, target_broker_id, route_path):
+        overlay_path = self.find_overlay_path(target_broker_id, route_path)
+        if len(overlay_path) < 2:
+            raise ValueError(
+                f"Overlay path from {self.broker_id} to {target_broker_id} has no next hop"
+            )
+
+        next_hop_broker_id = overlay_path[1]
+        if next_hop_broker_id not in self.neighbor_ids:
+            raise ValueError(
+                f"Next hop {next_hop_broker_id!r} is not a neighbor of {self.broker_id!r}"
+            )
+
+        return next_hop_broker_id, overlay_path
 
     async def forward_subscriber_registration(self, subscriber_id, target_broker_id):
         announcement_key = (subscriber_id, target_broker_id)
@@ -244,13 +372,20 @@ class Broker:
             subscriber_id,
             subscriber_info["host"],
             subscriber_info["port"],
+            target_broker_id=target_broker_id,
+            entry_broker_id=self.broker_id,
+            route_path=[self.broker_id],
+        )
+        next_hop_broker_id, _ = self.choose_next_hop(
+            target_broker_id,
+            register_message["route_path"],
         )
         try:
-            await self.send_to_broker(target_broker_id, register_message)
+            await self.send_to_broker(next_hop_broker_id, register_message)
         except (ConnectionError, OSError) as exc:
             print(
                 f"[{self.broker_id}] could not forward subscriber registration for "
-                f"{subscriber_id} to {target_broker_id}: {exc}"
+                f"{subscriber_id} toward {target_broker_id} via {next_hop_broker_id}: {exc}"
             )
             return
         self.forwarded_registrations.add(announcement_key)
@@ -277,7 +412,10 @@ class Broker:
         subscriber_id,
         entry_broker_id,
         target_broker_id,
+        route_path,
         action,
+        next_hop_broker_id=None,
+        overlay_path=None,
     ):
         routing_event = {
             "subscription_id": subscription_id,
@@ -285,20 +423,26 @@ class Broker:
             "received_by": self.broker_id,
             "entry_broker_id": entry_broker_id,
             "target_broker_id": target_broker_id,
+            "route_path": list(route_path),
             "action": action,
         }
+        if next_hop_broker_id is not None:
+            routing_event["next_hop_broker_id"] = next_hop_broker_id
+        if overlay_path is not None:
+            routing_event["overlay_path"] = list(overlay_path)
         self.subscription_routing_log.append(routing_event)
 
         if action == "stored":
             print(
                 f"Subscription {subscription_id} received by {entry_broker_id}, "
-                f"stored on {self.broker_id}"
+                f"stored on {self.broker_id} via route {route_path}"
             )
             return
 
         print(
             f"Subscription {subscription_id} received by {entry_broker_id}, "
-            f"routed to {target_broker_id} by {self.broker_id}"
+            f"forwarded by {self.broker_id} to {next_hop_broker_id} "
+            f"toward {target_broker_id} via route {route_path}"
         )
 
     async def handle_publication(self, message):

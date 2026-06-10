@@ -27,13 +27,27 @@ REQUIRED_FIELDS = {
 }
 
 
-def build_register_subscriber(subscriber_id, host, port):
-    return {
+def build_register_subscriber(
+    subscriber_id,
+    host,
+    port,
+    target_broker_id=None,
+    entry_broker_id=None,
+    route_path=None,
+):
+    message = {
         "type": REGISTER_SUBSCRIBER,
         "subscriber_id": subscriber_id,
         "host": host,
         "port": port,
     }
+    if target_broker_id is not None:
+        message["target_broker_id"] = target_broker_id
+    if entry_broker_id is not None:
+        message["entry_broker_id"] = entry_broker_id
+    if route_path is not None:
+        message["route_path"] = list(route_path)
+    return message
 
 
 def build_subscription_message(
@@ -110,6 +124,12 @@ def validate_message(message):
     if message_type == REGISTER_SUBSCRIBER:
         if not isinstance(message["port"], int):
             raise ValueError("REGISTER_SUBSCRIBER.port must be an integer")
+        if "target_broker_id" in message and not isinstance(message["target_broker_id"], str):
+            raise ValueError("REGISTER_SUBSCRIBER.target_broker_id must be a string")
+        if "entry_broker_id" in message and not isinstance(message["entry_broker_id"], str):
+            raise ValueError("REGISTER_SUBSCRIBER.entry_broker_id must be a string")
+        if "route_path" in message and not isinstance(message["route_path"], list):
+            raise ValueError("REGISTER_SUBSCRIBER.route_path must be a list")
 
     if message_type == SUBSCRIPTION:
         if not isinstance(message["subscription"], list):

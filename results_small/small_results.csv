@@ -1,2 +1,2 @@
 generated_at,subscription_file,publication_file,node_execution_mode,subscriptions_registered_total,received_notifications_total,distinct_publications_delivered,average_latency_ms,total_publications_sent,sub_1_subscriptions,sub_2_subscriptions,sub_3_subscriptions,broker_1_local_subscriptions,broker_1_processed_publications,broker_2_local_subscriptions,broker_2_processed_publications,broker_3_local_subscriptions,broker_3_processed_publications
-2026-06-10T08:59:31.241887+00:00,data-generator/subscriptions_eq_25.txt,data-generator/publications.txt,multiprocess,9,33,20,2.8987,20,3,3,3,1,20,4,20,4,20
+2026-06-10T10:10:02.116181+00:00,data-generator/subscriptions_eq_25.txt,data-generator/publications.txt,multiprocess,9,33,20,0.7349,20,3,3,3,1,20,4,20,4,20

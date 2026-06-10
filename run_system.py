@@ -147,7 +147,21 @@ class SystemRunner:
         self.experiment_ended_at = None
 
     def get_broker_configs(self):
-        return [dict(entry) for entry in self.config["brokers"]]
+        overlay_topology = [
+            {
+                "broker_id": broker["broker_id"],
+                "neighbors": list(broker.get("neighbors", [])),
+            }
+            for broker in self.config["brokers"]
+        ]
+
+        broker_configs = []
+        for entry in self.config["brokers"]:
+            broker_config = dict(entry)
+            broker_config["overlay_topology"] = overlay_topology
+            broker_configs.append(broker_config)
+
+        return broker_configs
 
     def get_subscriber_configs(self):
         subscriber_entries = []
